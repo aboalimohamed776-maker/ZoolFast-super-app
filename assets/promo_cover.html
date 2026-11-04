@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 2560px; height: 1440px; overflow: hidden; }
+  body { background: #111; font-family: Arial, "Noto Sans Arabic", sans-serif; }
+  main { position: relative; width: 2560px; height: 1440px; overflow: hidden; background: #FFD700; }
+  main::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(0,0,0,.78) 0%, rgba(0,0,0,.42) 43%, rgba(0,0,0,.05) 100%); }
+  .copy { position: absolute; z-index: 2; left: 150px; top: 410px; width: 1150px; color: #FFD700; text-align: left; direction: rtl; }
+  .brand { font-size: 76px; font-weight: 900; letter-spacing: 2px; color: #fff; direction: ltr; text-align: left; }
+  h1 { margin: 34px 0 0; font-size: 105px; line-height: 1.18; font-weight: 900; color: #FFD700; text-shadow: 0 5px 0 #000; }
+  .sub { margin-top: 30px; font-size: 42px; color: #fff; font-weight: 700; }
+  .watermark { position: absolute; z-index: 3; right: 90px; bottom: 70px; width: 245px; height: 245px; opacity: .92; }
+  .badge { position: absolute; z-index: 3; left: 155px; bottom: 110px; background: #FFD700; color: #000; border-radius: 60px; padding: 22px 46px; font-size: 34px; font-weight: 800; }
+</style>
+</head>
+<body>
+<main>
+  <img src="promo_background.png" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" />
+  <div class="copy">
+    <div class="brand">ZoolFast</div>
+    <h1>قريباً في 5 دول</h1>
+    <div class="sub">من السوق لحد باب بيتك ⚡</div>
+  </div>
+  <img class="watermark" src="logo.png" />
+  <div class="badge">سريع · موثوق · قريب منك</div>
+</main>
+</body>
+</html>
