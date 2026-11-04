@@ -383,19 +383,50 @@ class CartPage extends StatelessWidget {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.all(18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('السلة', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('السلة', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
           const SizedBox(height: 14),
-          if (!hasItems) const Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.shopping_cart_outlined, size: 64, color: Colors.grey), SizedBox(height: 10), Text('السلة فارغة')])))
-          else ...[
-            Expanded(child: ListView(children: store.cart.map((line) => Card(child: ListTile(title: Text(line.product), subtitle: Text(line.shop.name), trailing: Row(mainAxisSize: MainAxisSize.min, children: [Text('${line.price} ${store.country.symbol}'), IconButton(onPressed: () => store.remove(line), icon: const Icon(Icons.delete_outline))]))).toList())),
-            Text('الإجمالي: ${store.total.toStringAsFixed(0)} ${store.country.symbol}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22)),
-            const SizedBox(height: 10),
-            Text(store.country == countries.first ? 'السودان: التفعيل الأسبوعي عبر بنكك / فوري / أوكاش' : 'الدفع داخل التطبيق · عمولة تشغيل 15%', style: TextStyle(color: Colors.grey.shade700)),
-            const SizedBox(height: 12),
-            SizedBox(width: double.infinity, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: black, foregroundColor: yellow), onPressed: () { store.checkout(); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تأكيد الطلب بنجاح'))); }, child: const Text('إتمام الطلب'))),
+            if (!hasItems)
+              const Expanded(
+                child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.shopping_cart_outlined, size: 64, color: Colors.grey), SizedBox(height: 10), Text('السلة فارغة')]),),
+              )
+            else ...[
+              Expanded(
+                child: ListView(
+                  children: store.cart.map((line) {
+                    return Card(
+                      child: ListTile(
+                        title: Text(line.product),
+                        subtitle: Text(line.shop.name),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('${line.price} ${store.country.symbol}'),
+                            IconButton(onPressed: () => store.remove(line), icon: const Icon(Icons.delete_outline)),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+              Text('الإجمالي: ${store.total.toStringAsFixed(0)} ${store.country.symbol}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 22)),
+              const SizedBox(height: 10),
+              Text(store.country == countries.first ? 'السودان: التفعيل الأسبوعي عبر بنكك / فوري / أوكاش' : 'الدفع داخل التطبيق · عمولة تشغيل 15%', style: TextStyle(color: Colors.grey.shade700)),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: black, foregroundColor: yellow),
+                  onPressed: () { store.checkout(); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم تأكيد الطلب بنجاح'))); },
+                  child: const Text('إتمام الطلب'),
+                ),
+              ),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }
@@ -406,7 +437,28 @@ class OrdersPage extends StatelessWidget {
   final ZoolStore store;
 
   @override
-  Widget build(BuildContext context) => SafeArea(child: Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('الطلبات', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)), const SizedBox(height: 12), if (store.orders.isEmpty) const Expanded(child: Center(child: Text('لا توجد طلبات بعد'))) else Expanded(child: ListView(children: store.orders.map((order) => Card(child: ListTile(leading: const Icon(Icons.check_circle, color: Colors.green), title: Text(order), subtitle: const Text('تم استلام الطلب · جاري التجهيز')))).toList()))]));
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('الطلبات', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900)),
+            const SizedBox(height: 12),
+            if (store.orders.isEmpty)
+              const Expanded(child: Center(child: Text('لا توجد طلبات بعد')))
+            else
+              Expanded(
+                child: ListView(
+                  children: store.orders.map((order) => Card(child: ListTile(leading: const Icon(Icons.check_circle, color: Colors.green), title: Text(order), subtitle: const Text('تم استلام الطلب · جاري التجهيز')))).toList(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class AccountPage extends StatelessWidget {
@@ -414,12 +466,52 @@ class AccountPage extends StatelessWidget {
   final ZoolStore store;
 
   @override
-  Widget build(BuildContext context) => SafeArea(child: ListView(padding: const EdgeInsets.all(18), children: [const Logo(size: 90), const SizedBox(height: 10), const Text('حسابي', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)), const SizedBox(height: 18), ListTile(leading: const Icon(Icons.language), title: const Text('الدولة والعملة'), trailing: Text('${store.country.flag} ${store.country.currency}')), ListTile(leading: const Icon(Icons.business), title: const Text('بطاقة المؤسس'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BusinessCardPage()))]));
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          const Logo(size: 90),
+          const SizedBox(height: 10),
+          const Text('حسابي', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 18),
+          ListTile(leading: const Icon(Icons.language), title: const Text('الدولة والعملة'), trailing: Text('${store.country.flag} ${store.country.currency}')),
+          ListTile(leading: const Icon(Icons.business), title: const Text('بطاقة المؤسس'), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BusinessCardPage()))),
+        ],
+      ),
+    );
+  }
 }
 
 class BusinessCardPage extends StatelessWidget {
   const BusinessCardPage({super.key});
 
   @override
-  Widget build(BuildContext context) => Scaffold(backgroundColor: black, appBar: AppBar(backgroundColor: black, foregroundColor: yellow, title: const Text('بطاقة ZoolFast')), body: Center(child: Container(margin: const EdgeInsets.all(24), padding: const EdgeInsets.all(28), decoration: BoxDecoration(color: yellow, borderRadius: BorderRadius.circular(28)), child: const Column(mainAxisSize: MainAxisSize.min, children: [Logo(size: 130), SizedBox(height: 18), Text('ZoolFast', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)), SizedBox(height: 10), Text('من السوق لحد باب بيتك ⚡', style: TextStyle(fontWeight: FontWeight.bold)), Divider(color: black, height: 32), Text('للتواصل والشراكات', style: TextStyle(fontWeight: FontWeight.bold)), SizedBox(height: 8), Text('+249 124 058 142', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900))])));
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: black,
+      appBar: AppBar(backgroundColor: black, foregroundColor: yellow, title: const Text('بطاقة ZoolFast')),
+      body: Center(
+        child: Container(
+          margin: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(28),
+          decoration: BoxDecoration(color: yellow, borderRadius: BorderRadius.circular(28)),
+          child: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Logo(size: 130),
+              SizedBox(height: 18),
+              Text('ZoolFast', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900)),
+              SizedBox(height: 10),
+              Text('من السوق لحد باب بيتك ⚡', style: TextStyle(fontWeight: FontWeight.bold)),
+              Divider(color: black, height: 32),
+              Text('للتواصل والشراكات', style: TextStyle(fontWeight: FontWeight.bold)),
+              SizedBox(height: 8),
+              Text('+249 124 058 142', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
