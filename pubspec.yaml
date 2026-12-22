@@ -1,7 +1,7 @@
 name: zoolfast
-description: ZoolFast super app - final Day 4 UI.
+description: ZoolFast super app - v0.5 modular UI, persistence, and pro branding.
 publish_to: 'none'
-version: 0.4.0+4
+version: 0.5.0+5
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -9,6 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  shared_preferences: ^2.2.3
 
 dev_dependencies:
   flutter_test:
@@ -27,4 +28,4 @@ flutter_launcher_icons:
   ios: false
   image_path: assets/logo.png
   adaptive_icon_background: '#FFD700'
-  adaptive_icon_foreground: assets/logo.png
+  adaptive_icon_foreground: assets/logo_foreground.png
