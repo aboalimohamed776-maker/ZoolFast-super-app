@@ -10,9 +10,14 @@ void main() {
 }
 
 class ZoolFastApp extends StatefulWidget {
-  const ZoolFastApp({super.key, this.store});
+  const ZoolFastApp({
+    super.key,
+    this.store,
+    this.autoCheckUpdates = true,
+  });
 
   final ZoolStore? store;
+  final bool autoCheckUpdates;
 
   @override
   State<ZoolFastApp> createState() => _ZoolFastAppState();
@@ -59,7 +64,10 @@ class _ZoolFastAppState extends State<ZoolFastApp>
           child: child ?? const SizedBox.shrink(),
         ),
         home: _started
-            ? MainShell(store: _store)
+            ? MainShell(
+                store: _store,
+                autoCheckUpdates: widget.autoCheckUpdates,
+              )
             : SplashPage(
                 animation: _intro,
                 onStart: () => setState(() => _started = true),

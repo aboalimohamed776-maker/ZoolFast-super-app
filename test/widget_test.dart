@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zoolfast/data/mock_data.dart';
 import 'package:zoolfast/main.dart';
 import 'package:zoolfast/models/models.dart';
+import 'package:zoolfast/services/update_service.dart';
 import 'package:zoolfast/state/zool_store.dart';
 
 void main() {
@@ -79,10 +81,70 @@ void main() {
     });
   });
 
+  group('UpdateService', () {
+    test('compares semantic versions accurately', () {
+      expect(UpdateService.isNewerVersion('v0.7.0', '0.6.0'), isTrue);
+      expect(UpdateService.isNewerVersion('0.6.1+7', '0.6.0'), isTrue);
+      expect(UpdateService.isNewerVersion('1.0.0', '0.9.9'), isTrue);
+      expect(UpdateService.isNewerVersion('v0.6.0', '0.6.0'), isFalse);
+      expect(UpdateService.isNewerVersion('0.5.9', '0.6.0'), isFalse);
+      expect(UpdateService.isNewerVersion('0.6.0-beta.1', '0.6.0'), isFalse);
+    });
+
+    test('parses GitHub Releases payload and picks APK download URL', () {
+      final payload = jsonEncode({
+        'tag_name': 'v0.7.0',
+        'name': 'ZoolFast v0.7.0',
+        'body': 'تحسينات جديدة',
+        'html_url': 'https://github.com/example/repo/releases/tag/v0.7.0',
+        'assets': [
+          {
+            'name': 'ZoolFast-v0.7.0.apk',
+            'browser_download_url':
+                'https://github.com/example/repo/releases/download/v0.7.0/ZoolFast-v0.7.0.apk',
+          },
+        ],
+      });
+
+      final info = UpdateService.parseLatestReleaseJson(
+        payload,
+        currentVersion: '0.6.0',
+      );
+      expect(info, isNotNull);
+      expect(info!.version, '0.7.0');
+      expect(info.downloadUrl, endsWith('ZoolFast-v0.7.0.apk'));
+      expect(info.notes, 'تحسينات جديدة');
+
+      // Same version should return null (no update available).
+      expect(
+        UpdateService.parseLatestReleaseJson(payload, currentVersion: '0.7.0'),
+        isNull,
+      );
+    });
+
+    test('falls back to html_url when no APK asset is attached', () {
+      final payload = jsonEncode({
+        'tag_name': 'v0.8.0',
+        'html_url': 'https://github.com/example/repo/releases/tag/v0.8.0',
+        'assets': [],
+      });
+
+      final info = UpdateService.parseLatestReleaseJson(
+        payload,
+        currentVersion: '0.6.0',
+      );
+      expect(info, isNotNull);
+      expect(
+        info!.downloadUrl,
+        'https://github.com/example/repo/releases/tag/v0.8.0',
+      );
+    });
+  });
+
   group('ZoolFast widgets', () {
     testWidgets('Splash renders and navigates to Home with categories & search',
         (tester) async {
-      await tester.pumpWidget(const ZoolFastApp());
+      await tester.pumpWidget(const ZoolFastApp(autoCheckUpdates: false));
       await tester.pump(const Duration(milliseconds: 950));
 
       expect(find.text('ZoolFast'), findsOneWidget);
@@ -97,10 +159,13 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
     });
 
-    testWidgets('Country selector in Account tab switches currency',
+    testWidgets(
+        'Account tab shows update checker and country selector switches currency',
         (tester) async {
       final store = ZoolStore();
-      await tester.pumpWidget(ZoolFastApp(store: store));
+      await tester.pumpWidget(
+        ZoolFastApp(store: store, autoCheckUpdates: false),
+      );
       await tester.pump(const Duration(milliseconds: 950));
 
       await tester.tap(find.text('ابدأ الآن'));
@@ -108,6 +173,9 @@ void main() {
 
       await tester.tap(find.text('حسابي'));
       await tester.pumpAndSettle();
+
+      expect(find.text('التحقق من التحديثات'), findsOneWidget);
+      expect(find.text('الإصدار الحالي v0.6.0'), findsOneWidget);
 
       expect(find.text('الدولة والعملة'), findsOneWidget);
       await tester.tap(find.text('الدولة والعملة'));

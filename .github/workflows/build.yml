@@ -1,4 +1,4 @@
-name: Build ZoolFast APK v0.5
+name: Build ZoolFast APK v0.6
 
 on:
   push:
@@ -29,7 +29,28 @@ jobs:
           channel: stable
           cache: true
       - name: Create Android platform files
-        run: flutter create . --platforms=android --project-name zoolfast
+        run: flutter create . --platforms=android --org com.zoolfast --project-name zoolfast
+      - name: Configure release signing keystore (if secrets are set)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+            echo "Release signing keystore configured successfully."
+          else
+            echo "One or more Android signing secrets are missing; falling back to debug signing."
+          fi
+      - name: Configure Android manifest, applicationId, and signing
+        run: python3 .github/scripts/configure_android.py
       - name: Get packages
         run: flutter pub get
       - name: Generate launcher icons
@@ -40,10 +61,10 @@ jobs:
         run: flutter test
       - name: Build release APK
         run: flutter build apk --release
-      - name: Upload ZoolFast-v05-APK
+      - name: Upload ZoolFast-v06-APK
         uses: actions/upload-artifact@v4
         with:
-          name: ZoolFast-v05-APK
+          name: ZoolFast-v06-APK
           path: build/app/outputs/flutter-apk/app-release.apk
       - name: Publish GitHub Release APK
         if: startsWith(github.ref, 'refs/tags/v')
