@@ -1,14 +1,48 @@
 import 'package:flutter/material.dart';
+import '../config/app_config.dart';
 import '../data/mock_data.dart';
 import '../models/models.dart';
+import '../services/update_service.dart';
 import '../state/zool_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_widgets.dart';
+import '../widgets/update_dialog.dart';
 import 'business_card_page.dart';
 
-class AccountPage extends StatelessWidget {
+class AccountPage extends StatefulWidget {
   const AccountPage({super.key, required this.store});
   final ZoolStore store;
+
+  @override
+  State<AccountPage> createState() => _AccountPageState();
+}
+
+class _AccountPageState extends State<AccountPage> {
+  bool _checkingUpdate = false;
+
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    final result = await UpdateService.checkForUpdate();
+    if (!mounted) return;
+    setState(() => _checkingUpdate = false);
+
+    if (result.hasUpdate) {
+      await showUpdateAvailableDialog(context, result.update!);
+    } else if (result.hasError) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(result.errorMessage!)));
+    } else {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('أنت تستخدم أحدث إصدار (v${AppConfig.appVersion})'),
+          ),
+        );
+    }
+  }
 
   Future<void> _pickCountry(BuildContext context) async {
     final selected = await showModalBottomSheet<Country>(
@@ -28,7 +62,7 @@ class AccountPage extends StatelessWidget {
               ),
             ),
             ...kCountries.map((c) {
-              final active = c.code == store.country.code;
+              final active = c.code == widget.store.country.code;
               return ListTile(
                 leading: Text(c.flag, style: const TextStyle(fontSize: 24)),
                 title: Text(
@@ -47,11 +81,11 @@ class AccountPage extends StatelessWidget {
         ),
       ),
     );
-    if (selected != null) store.selectCountry(selected);
+    if (selected != null) widget.store.selectCountry(selected);
   }
 
   Future<void> _editAddress(BuildContext context) async {
-    final controller = TextEditingController(text: store.deliveryAddress);
+    final controller = TextEditingController(text: widget.store.deliveryAddress);
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -63,7 +97,7 @@ class AccountPage extends StatelessWidget {
           controller: controller,
           autofocus: true,
           decoration: InputDecoration(
-            hintText: '${store.country.city} - الحي، الشارع',
+            hintText: '${widget.store.country.city} - الحي، الشارع',
           ),
         ),
         actions: [
@@ -84,12 +118,13 @@ class AccountPage extends StatelessWidget {
     );
     controller.dispose();
     if (result != null) {
-      store.updateDeliveryAddress(result);
+      widget.store.updateDeliveryAddress(result);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final store = widget.store;
     final country = store.country;
 
     return SafeArea(
@@ -193,6 +228,26 @@ class AccountPage extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
+                  leading: const Icon(Icons.system_update_rounded),
+                  title: const Text(
+                    'التحقق من التحديثات',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text('الإصدار الحالي v${AppConfig.appVersion}'),
+                  trailing: _checkingUpdate
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.black,
+                          ),
+                        )
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: _checkingUpdate ? null : _checkForUpdates,
+                ),
+                const Divider(height: 1),
+                ListTile(
                   leading: const Icon(Icons.business_center_rounded),
                   title: const Text(
                     'بطاقة المؤسس والشراكات',
@@ -234,7 +289,7 @@ class AccountPage extends StatelessWidget {
           const SizedBox(height: 24),
           const Center(
             child: Text(
-              'ZoolFast · الإصدار 0.5.0',
+              'ZoolFast · الإصدار ${AppConfig.appVersion} (${AppConfig.buildNumber})',
               style: TextStyle(color: AppColors.muted, fontSize: 12),
             ),
           ),

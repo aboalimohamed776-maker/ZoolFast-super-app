@@ -1,15 +1,23 @@
 import 'package:flutter/material.dart';
+import '../services/update_service.dart';
 import '../state/zool_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_widgets.dart';
+import '../widgets/update_dialog.dart';
 import 'account_page.dart';
 import 'cart_page.dart';
 import 'home_page.dart';
 import 'orders_page.dart';
 
 class MainShell extends StatefulWidget {
-  const MainShell({super.key, required this.store});
+  const MainShell({
+    super.key,
+    required this.store,
+    this.autoCheckUpdates = true,
+  });
+
   final ZoolStore store;
+  final bool autoCheckUpdates;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -17,6 +25,20 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoCheckUpdates) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _silentUpdateCheck());
+    }
+  }
+
+  Future<void> _silentUpdateCheck() async {
+    final result = await UpdateService.checkForUpdate();
+    if (!mounted || !result.hasUpdate) return;
+    await showUpdateAvailableDialog(context, result.update!);
+  }
 
   void _goToTab(int index) {
     if (_tab == index) return;
