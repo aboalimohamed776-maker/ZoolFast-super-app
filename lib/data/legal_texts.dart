@@ -1,4 +1,4 @@
-/// Official legal texts for ZOOLFAST v0.7.0 (issued 29 ديسمبر 2026).
+// Official legal texts for ZOOLFAST v0.7.0 (issued 29 ديسمبر 2026).
 
 const String kConsentCheckboxText =
     'أوافق على الشروط والأحكام وسياسة الخصوصية الخاصة بمنصة ZOOLFAST، وأقر بأنني قرأتها وفهمت محتواها';
