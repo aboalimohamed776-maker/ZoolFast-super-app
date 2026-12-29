@@ -23,61 +23,91 @@ class CartPage extends StatefulWidget {
 class _CartPageState extends State<CartPage> {
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _referenceController = TextEditingController();
+  final TextEditingController _couponController = TextEditingController();
   bool _seededAddress = false;
 
   @override
   void dispose() {
     _addressController.dispose();
     _referenceController.dispose();
+    _couponController.dispose();
     super.dispose();
+  }
+
+  void _applyCoupon() {
+    final res = widget.store.applyCoupon(_couponController.text);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(res.message),
+          backgroundColor: res.success ? AppColors.charcoal : AppColors.redPin,
+        ),
+      );
   }
 
   Future<void> _confirmCheckout() async {
     final store = widget.store;
+    if (store.isSubmittingOrder || store.cart.isEmpty) return;
     final country = store.country;
     final method = store.selectedPaymentMethod;
-    final totalText = country.formatAmount(store.totalLocal);
     final address = _addressController.text.trim().isNotEmpty
         ? _addressController.text.trim()
         : (store.deliveryAddress.isNotEmpty
             ? store.deliveryAddress
-            : '${country.city} - توصيل سريع');
+            : '${store.cityName} — توصيل سريع');
 
     final approved = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text(
-          'تأكيد إرسال الطلب',
+          'مراجعة وتأكيد الطلب',
           style: TextStyle(fontWeight: FontWeight.w900),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text('المدينة: ${country.flag} ${store.cityName}'),
+            const SizedBox(height: 4),
             Text('عدد القطع: ${store.cartItemCount}'),
-            const SizedBox(height: 6),
-            Text('طريقة الدفع: ${method.label}'),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
+            Text('طريقة الدفع: ${method.label} (${method.statusLabel})'),
+            const SizedBox(height: 4),
             Text('العنوان: $address'),
-            const Divider(height: 20),
+            if (store.discountLocal > 0) ...[
+              const SizedBox(height: 4),
+              Text(
+                'الخصم (${store.appliedCouponCode}): -${country.formatAmount(store.discountLocal)}',
+                style: const TextStyle(color: AppColors.success),
+              ),
+            ],
+            const Divider(height: 18),
             Text(
-              'الإجمالي: $totalText',
+              'الإجمالي النهائي: ${country.formatAmount(store.totalLocal)}',
               style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
             ),
+            if (method.requiresVerification) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'سيُسجّل الدفع بحالة "بانتظار التحقق" حتى تتم مطابقة المعاملة.',
+                style: TextStyle(fontSize: 11.5, color: AppColors.muted),
+              ),
+            ],
           ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('إلغاء'),
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('تعديل'),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: AppColors.black,
               foregroundColor: AppColors.yellow,
             ),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('تأكيد الطلب'),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('إرسال الطلب'),
           ),
         ],
       ),
@@ -91,10 +121,11 @@ class _CartPageState extends State<CartPage> {
     );
     if (order == null) return;
     _referenceController.clear();
+    _couponController.clear();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text('تم تأكيد الطلب ${order.id} بنجاح')),
+        SnackBar(content: Text('تم تسجيل الطلب ${order.id} بنجاح')),
       );
     widget.onOrderConfirmed();
   }
@@ -150,15 +181,23 @@ class _CartPageState extends State<CartPage> {
           ),
           Expanded(
             child: store.cart.isEmpty
-                ? EmptyStateView(
-                    icon: Icons.shopping_cart_outlined,
-                    title: 'السلة فارغة حالياً',
-                    subtitle: 'تصفّح التصنيفات وأضف منتجاتك المفضلة للبدء',
-                    actionLabel: 'تصفّح المتاجر',
-                    onAction: widget.onOpenHome,
+                ? Column(
+                    children: [
+                      Expanded(
+                        child: EmptyStateView(
+                          icon: Icons.shopping_cart_outlined,
+                          title: 'السلة فارغة حالياً',
+                          subtitle:
+                              'تصفّح التصنيفات وأضف منتجاتك المفضلة للبدء',
+                          actionLabel: 'تصفّح المتاجر',
+                          onAction: widget.onOpenHome,
+                        ),
+                      ),
+                      const CopyrightFooter(),
+                    ],
                   )
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
                     children: [
                       const SectionHeader(title: 'المنتجات المختارة'),
                       const SizedBox(height: 10),
@@ -187,7 +226,14 @@ class _CartPageState extends State<CartPage> {
                                           fontSize: 14,
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
+                                      if (line.selectedOption.isNotEmpty)
+                                        Text(
+                                          'الخيار: ${line.selectedOption}',
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: AppColors.charcoal,
+                                          ),
+                                        ),
                                       Text(
                                         line.shopName,
                                         style: const TextStyle(
@@ -195,11 +241,10 @@ class _CartPageState extends State<CartPage> {
                                           color: AppColors.muted,
                                         ),
                                       ),
-                                      const SizedBox(height: 6),
+                                      const SizedBox(height: 4),
                                       Text(
-                                        country.formatAmount(
-                                          line.lineTotalLocal(country),
-                                        ),
+                                        country
+                                            .formatAmount(line.lineTotalLocal),
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w900,
                                           fontSize: 14,
@@ -250,33 +295,82 @@ class _CartPageState extends State<CartPage> {
                           ),
                         );
                       }),
-                      const SizedBox(height: 18),
+                      const SizedBox(height: 16),
+                      const SectionHeader(title: 'كوبون الخصم'),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _couponController,
+                              textDirection: TextDirection.ltr,
+                              decoration: const InputDecoration(
+                                hintText: 'ZOOL10 / FREEDEL / WINTER15',
+                                prefixIcon: Icon(Icons.discount_outlined),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            height: 50,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.black,
+                                foregroundColor: AppColors.yellow,
+                              ),
+                              onPressed: _applyCoupon,
+                              child: const Text('تطبيق'),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (store.appliedCouponCode.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Text(
+                              'الكوبون المطبّق: ${store.appliedCouponCode}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.success,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: store.removeCoupon,
+                              child: const Text('إزالة'),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 16),
                       const SectionHeader(title: 'عنوان التوصيل'),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       TextField(
                         controller: _addressController,
                         onChanged: store.updateDeliveryAddress,
                         decoration: InputDecoration(
                           hintText:
-                              'مثال: ${country.city} - الحي، الشارع، رقم المنزل',
+                              'مثال: ${store.cityName} - الحي، الشارع، رقم المنزل',
                           prefixIcon: const Icon(Icons.location_on_outlined),
                         ),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 18),
                       SectionHeader(
-                        title: country.hasLocalActivation
-                            ? 'طريقة الدفع والتفعيل (السودان)'
-                            : 'طريقة الدفع (${country.name})',
+                        title: 'طريقة الدفع (${country.name})',
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
                       ...availablePayments.map((method) {
                         final selected = method.id == selectedMethod.id;
+                        final disabled = !method.isAvailable;
                         return Card(
-                          color: selected
-                              ? AppColors.yellowSoft
-                              : AppColors.white,
+                          color: disabled
+                              ? const Color(0xFFF3F4F6)
+                              : (selected
+                                  ? AppColors.yellowSoft
+                                  : AppColors.white),
                           elevation: 0,
-                          margin: const EdgeInsets.only(bottom: 10),
+                          margin: const EdgeInsets.only(bottom: 8),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(16),
                             side: BorderSide(
@@ -286,32 +380,61 @@ class _CartPageState extends State<CartPage> {
                             ),
                           ),
                           child: ListTile(
-                            onTap: () => store.selectPaymentMethod(method.id),
+                            enabled: method.isAvailable,
+                            onTap: method.isAvailable
+                                ? () => store.selectPaymentMethod(method.id)
+                                : null,
                             leading: Icon(
                               method.icon,
-                              color: AppColors.black,
+                              color: disabled
+                                  ? AppColors.muted
+                                  : AppColors.black,
                             ),
-                            title: Text(
-                              method.label,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14,
-                              ),
+                            title: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    method.label,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: disabled
+                                        ? AppColors.border
+                                        : (method.requiresVerification
+                                            ? AppColors.yellow
+                                            : AppColors.success.withAlpha(35)),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    method.statusLabel,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: disabled
+                                          ? AppColors.muted
+                                          : (method.requiresVerification
+                                              ? AppColors.black
+                                              : AppColors.success),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             subtitle: Text(
                               method.subtitle,
                               style: const TextStyle(
-                                fontSize: 12,
+                                fontSize: 11.5,
                                 color: AppColors.muted,
                               ),
-                            ),
-                            trailing: Icon(
-                              selected
-                                  ? Icons.check_circle_rounded
-                                  : Icons.circle_outlined,
-                              color: selected
-                                  ? AppColors.black
-                                  : AppColors.muted,
                             ),
                           ),
                         );
@@ -326,7 +449,7 @@ class _CartPageState extends State<CartPage> {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 18),
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -342,13 +465,21 @@ class _CartPageState extends State<CartPage> {
                             ),
                             const SizedBox(height: 8),
                             _SummaryRow(
-                              label: country.hasLocalActivation
-                                  ? 'رسوم التفعيل الأسبوعي (محلي)'
-                                  : 'عمولة تشغيل (15%)',
-                              value: country.hasLocalActivation
-                                  ? 'حسب الباقة'
-                                  : country.formatAmount(store.serviceFeeLocal),
+                              label: 'رسوم التوصيل (${store.cityName})',
+                              value: store.deliveryFeeLocal == 0
+                                  ? 'مجاني'
+                                  : country
+                                      .formatAmount(store.deliveryFeeLocal),
                             ),
+                            if (store.discountLocal > 0) ...[
+                              const SizedBox(height: 8),
+                              _SummaryRow(
+                                label: 'خصم الكوبون (${store.appliedCouponCode})',
+                                value:
+                                    '-${country.formatAmount(store.discountLocal)}',
+                                valueColor: AppColors.success,
+                              ),
+                            ],
                             const Divider(height: 22),
                             _SummaryRow(
                               label: 'الإجمالي النهائي',
@@ -358,7 +489,7 @@ class _CartPageState extends State<CartPage> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
                       SizedBox(
                         width: double.infinity,
                         height: 54,
@@ -370,17 +501,19 @@ class _CartPageState extends State<CartPage> {
                               borderRadius: BorderRadius.circular(16),
                             ),
                           ),
-                          onPressed: _confirmCheckout,
+                          onPressed:
+                              store.isSubmittingOrder ? null : _confirmCheckout,
                           icon: const Icon(Icons.check_rounded),
                           label: Text(
-                            'إتمام الطلب · ${country.formatAmount(store.totalLocal)}',
+                            'مراجعة وإتمام الطلب · ${country.formatAmount(store.totalLocal)}',
                             style: const TextStyle(
                               fontWeight: FontWeight.w900,
-                              fontSize: 16,
+                              fontSize: 15,
                             ),
                           ),
                         ),
                       ),
+                      const CopyrightFooter(),
                     ],
                   ),
           ),
@@ -395,11 +528,13 @@ class _SummaryRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.isTotal = false,
+    this.valueColor,
   });
 
   final String label;
   final String value;
   final bool isTotal;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -416,10 +551,10 @@ class _SummaryRow extends StatelessWidget {
           value,
           style: isTotal
               ? style
-              : const TextStyle(
+              : TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.charcoal,
+                  color: valueColor ?? AppColors.charcoal,
                 ),
         ),
       ],
