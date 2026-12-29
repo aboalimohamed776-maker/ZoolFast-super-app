@@ -83,7 +83,7 @@ def patch_groovy_gradle(gradle_path: Path, has_key_props: bool) -> None:
         gradle_path.write_text(text, encoding="utf-8")
         return
 
-    # Load android/key.properties at top of file (idempotent).
+    # Load android/key.properties AFTER plugins {} (right before android {}).
     if "keystoreProperties" not in text:
         loader = (
             "def keystoreProperties = new Properties()\n"
@@ -92,7 +92,16 @@ def patch_groovy_gradle(gradle_path: Path, has_key_props: bool) -> None:
             "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n"
             "}\n\n"
         )
-        text = loader + text
+        if re.search(r'^android\s*\{', text, flags=re.MULTILINE):
+            text = re.sub(
+                r'^(android\s*\{)',
+                loader + r'\1',
+                text,
+                count=1,
+                flags=re.MULTILINE,
+            )
+        else:
+            raise RuntimeError(f"Could not find android {{ block in {gradle_path}")
 
     # Inject release signingConfig inside android { ... } block (idempotent).
     if "signingConfigs {" not in text:
@@ -147,16 +156,28 @@ def patch_kts_gradle(gradle_path: Path, has_key_props: bool) -> None:
         return
 
     if "keystoreProperties" not in text:
-        loader = (
+        imports = (
             "import java.util.Properties\n"
             "import java.io.FileInputStream\n\n"
+        )
+        loader = (
             "val keystoreProperties = Properties()\n"
             "val keystorePropertiesFile = rootProject.file(\"key.properties\")\n"
             "if (keystorePropertiesFile.exists()) {\n"
             "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n"
             "}\n\n"
         )
-        text = loader + text
+        text = imports + text
+        if re.search(r'^android\s*\{', text, flags=re.MULTILINE):
+            text = re.sub(
+                r'^(android\s*\{)',
+                loader + r'\1',
+                text,
+                count=1,
+                flags=re.MULTILINE,
+            )
+        else:
+            raise RuntimeError(f"Could not find android {{ block in {gradle_path}")
 
     if "signingConfigs {" not in text:
         signing_block = (
