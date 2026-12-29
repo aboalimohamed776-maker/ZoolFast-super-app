@@ -114,6 +114,10 @@ class BusinessCardPage extends StatelessWidget {
                     ),
                   ),
                 ),
+                const SizedBox(height: 8),
+                const CopyrightFooter(
+                  padding: EdgeInsets.only(top: 10),
+                ),
               ],
             ),
           ),

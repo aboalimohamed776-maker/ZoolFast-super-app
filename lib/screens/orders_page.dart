@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import '../data/mock_data.dart';
-import '../models/models.dart';
+import '../data/geography_data.dart';
 import '../state/zool_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_widgets.dart';
+import 'support_page.dart';
 
 class OrdersPage extends StatelessWidget {
   const OrdersPage({
@@ -22,7 +22,7 @@ class OrdersPage extends StatelessWidget {
     final mm = dt.minute.toString().padLeft(2, '0');
     final dd = dt.day.toString().padLeft(2, '0');
     final mo = dt.month.toString().padLeft(2, '0');
-    return '$dd/$mo · $hh:$mm';
+    return '$dd/$mo/${dt.year} · $hh:$mm';
   }
 
   @override
@@ -60,21 +60,31 @@ class OrdersPage extends StatelessWidget {
           ),
           Expanded(
             child: orders.isEmpty
-                ? EmptyStateView(
-                    icon: Icons.receipt_long_outlined,
-                    title: 'لا توجد طلبات حتى الآن',
-                    subtitle: 'بعد إتمام طلبك من السلة سيظهر هنا مع حالة التنفيذ',
-                    actionLabel: 'ابدأ التسوق',
-                    onAction: onOpenHome,
+                ? Column(
+                    children: [
+                      Expanded(
+                        child: EmptyStateView(
+                          icon: Icons.receipt_long_outlined,
+                          title: 'لا توجد طلبات حتى الآن',
+                          subtitle:
+                              'بعد إتمام طلبك من السلة سيظهر هنا برقم فريد وحالته الفعلية',
+                          actionLabel: 'ابدأ التسوق',
+                          onAction: onOpenHome,
+                        ),
+                      ),
+                      const CopyrightFooter(),
+                    ],
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-                    itemCount: orders.length,
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                    itemCount: orders.length + 1,
                     itemBuilder: (context, index) {
+                      if (index == orders.length) {
+                        return const CopyrightFooter();
+                      }
                       final order = orders[index];
                       final orderCountry = countryByCode(order.countryCode);
-                      final isDelivered =
-                          order.status == OrderStatus.delivered;
+
                       return Card(
                         color: AppColors.white,
                         elevation: 0,
@@ -90,14 +100,15 @@ class OrdersPage extends StatelessWidget {
                             children: [
                               Row(
                                 children: [
-                                  Text(
-                                    order.id,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w900,
-                                      fontSize: 16,
+                                  Expanded(
+                                    child: Text(
+                                      order.id,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 15,
+                                      ),
                                     ),
                                   ),
-                                  const Spacer(),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 10,
@@ -120,7 +131,7 @@ class OrdersPage extends StatelessWidget {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                '${orderCountry.flag} ${_formatTimestamp(order.createdAt)} · ${order.totalUnits} قطع',
+                                '${orderCountry.flag} ${order.cityName.isNotEmpty ? order.cityName : orderCountry.defaultCity} · ${_formatTimestamp(order.createdAt)} · ${order.totalUnits} قطع',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   color: AppColors.muted,
@@ -136,13 +147,48 @@ class OrdersPage extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              Text(
-                                'الدفع: ${order.paymentMethodLabel}',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.muted,
-                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'الدفع: ${order.paymentMethodLabel}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: order.paymentStatus.color
+                                          .withAlpha(28),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      order.paymentStatus.label,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: order.paymentStatus.color,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
+                              if (order.paymentReference.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  'رقم المرجع: ${order.paymentReference}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              ],
                               if (order.deliveryAddress.isNotEmpty) ...[
                                 const SizedBox(height: 4),
                                 Text(
@@ -150,6 +196,17 @@ class OrdersPage extends StatelessWidget {
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: AppColors.muted,
+                                  ),
+                                ),
+                              ],
+                              if (order.couponCode.isNotEmpty) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  'الكوبون: ${order.couponCode}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.success,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ],
@@ -165,13 +222,39 @@ class OrdersPage extends StatelessWidget {
                                     ),
                                   ),
                                   const Spacer(),
-                                  if (!isDelivered)
-                                    TextButton(
-                                      onPressed: () =>
-                                          store.advanceOrderStatus(order.id),
-                                      child: const Text('تحديث الحالة'),
+                                  IconButton(
+                                    tooltip: 'الإبلاغ عن مشكلة',
+                                    onPressed: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => SupportPage(
+                                          store: store,
+                                          initialOrderId: order.id,
+                                        ),
+                                      ),
                                     ),
-                                  const SizedBox(width: 4),
+                                    icon: const Icon(
+                                      Icons.report_problem_outlined,
+                                      size: 20,
+                                      color: AppColors.muted,
+                                    ),
+                                  ),
+                                  if (order.status.canCancel)
+                                    TextButton(
+                                      onPressed: () {
+                                        final res = store.cancelOrder(order.id);
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(content: Text(res.message)),
+                                        );
+                                      },
+                                      child: const Text(
+                                        'إلغاء',
+                                        style: TextStyle(
+                                          color: AppColors.redPin,
+                                        ),
+                                      ),
+                                    ),
                                   OutlinedButton.icon(
                                     onPressed: () {
                                       store.reorder(order);

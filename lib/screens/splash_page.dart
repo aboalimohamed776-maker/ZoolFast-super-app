@@ -26,94 +26,106 @@ class SplashPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.yellow,
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                ScaleTransition(
-                  scale: scale,
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: AppColors.yellow,
-                      borderRadius: BorderRadius.circular(36),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.black.withAlpha(31),
-                          blurRadius: 28,
-                          offset: const Offset(0, 14),
-                        ),
-                      ],
-                    ),
-                    child: const BrandLogo(size: 168),
+        child: Column(
+          children: [
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 28,
+                    vertical: 24,
                   ),
-                ),
-                const SizedBox(height: 28),
-                FadeTransition(
-                  opacity: fade,
-                  child: const Column(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        'ZoolFast',
-                        style: TextStyle(
-                          fontSize: 42,
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.black,
-                          letterSpacing: -0.5,
+                      ScaleTransition(
+                        scale: scale,
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: AppColors.yellow,
+                            borderRadius: BorderRadius.circular(36),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.black.withAlpha(31),
+                                blurRadius: 28,
+                                offset: const Offset(0, 14),
+                              ),
+                            ],
+                          ),
+                          child: const BrandLogo(size: 164),
                         ),
                       ),
-                      SizedBox(height: 8),
-                      Text(
-                        'من السوق لحد باب بيتك ⚡',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.charcoal,
+                      const SizedBox(height: 28),
+                      FadeTransition(
+                        opacity: fade,
+                        child: const Column(
+                          children: [
+                            Text(
+                              'ZOOLFAST',
+                              style: TextStyle(
+                                fontSize: 40,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.black,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                            SizedBox(height: 8),
+                            Text(
+                              'من السوق لحد باب بيتك ⚡',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.charcoal,
+                              ),
+                            ),
+                            SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              alignment: WrapAlignment.center,
+                              children: [
+                                _FeaturePill(label: '6 دول ومدنها الكاملة'),
+                                _FeaturePill(label: '8 تصنيفات'),
+                                _FeaturePill(label: 'عروض وكوبونات'),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                      SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        alignment: WrapAlignment.center,
-                        children: [
-                          _FeaturePill(label: '5 دول وعملات'),
-                          _FeaturePill(label: 'بنكك · فوري · أوكاش'),
-                          _FeaturePill(label: 'توصيل سريع'),
-                        ],
+                      const SizedBox(height: 40),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 56,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.black,
+                            foregroundColor: AppColors.yellow,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
+                          onPressed: onStart,
+                          icon: const Icon(Icons.bolt_rounded),
+                          label: const Text(
+                            'ابدأ الآن',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 44),
-                SizedBox(
-                  width: double.infinity,
-                  height: 56,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.black,
-                      foregroundColor: AppColors.yellow,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                    ),
-                    onPressed: onStart,
-                    icon: const Icon(Icons.bolt_rounded),
-                    label: const Text(
-                      'ابدأ الآن',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+            const CopyrightFooter(
+              padding: EdgeInsets.only(bottom: 14, top: 6),
+            ),
+          ],
         ),
       ),
     );

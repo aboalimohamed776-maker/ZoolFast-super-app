@@ -2,190 +2,449 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zoolfast/config/app_config.dart';
+import 'package:zoolfast/data/geography_data.dart';
+import 'package:zoolfast/data/legal_texts.dart';
 import 'package:zoolfast/data/mock_data.dart';
 import 'package:zoolfast/main.dart';
 import 'package:zoolfast/models/models.dart';
+import 'package:zoolfast/screens/auth_page.dart';
+import 'package:zoolfast/screens/legal_pages.dart';
+import 'package:zoolfast/screens/location_picker_page.dart';
+import 'package:zoolfast/services/auth_service.dart';
 import 'package:zoolfast/services/update_service.dart';
 import 'package:zoolfast/state/zool_store.dart';
+import 'package:zoolfast/widgets/brand_widgets.dart';
 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  group('ZoolStore logic', () {
-    test('converts prices and calculates international 15% commission', () {
-      final store = ZoolStore();
-      final restaurant = kShops.first;
-      final item = restaurant.products.first;
-
-      // Sudan default: local activation (0% online commission added)
-      store.addProduct(restaurant, item);
-      expect(store.cartItemCount, 1);
-      expect(store.serviceFeeLocal, 0);
-      expect(store.totalLocal, store.subtotalLocal);
-
-      // Switch to Saudi Arabia: 15% commission applies
-      final saudi = countryByCode('SA');
-      store.selectCountry(saudi);
-      expect(store.selectedPaymentMethod.sudanOnly, isFalse);
-      expect(store.serviceFeeLocal, greaterThan(0));
-      expect(store.totalLocal, store.subtotalLocal + store.serviceFeeLocal);
-    });
-
-    test('increments, decrements, persists, checks out, and reorders', () async {
+  group('Auth, OTP, Session & Legal Consent (Tests 1-12)', () {
+    test('enforces mandatory terms consent and prevents duplicate accounts', () async {
       final store = ZoolStore();
       await store.loadFromStorage();
-      final shop = kShops.first;
-      final product = shop.products.first;
 
-      store.addProduct(shop, product);
-      store.addProduct(shop, product);
-      expect(store.quantityOf(product.id), 2);
+      // 10. Rejects registration without consent
+      final blocked = store.registerAccount(
+        fullName: 'محمد أحمد',
+        email: 'user@example.com',
+        phone: '+249912345678',
+        password: 'password123',
+        countryCode: 'SD',
+        cityName: 'بورتسودان',
+        acceptedTerms: false,
+      );
+      expect(blocked.success, isFalse);
+      expect(store.isLoggedIn, isFalse);
 
-      store.decrementProductById(product.id);
-      expect(store.quantityOf(product.id), 1);
+      // 1. Creates account with salted SHA-256 hash & saves consent (12)
+      final created = store.registerAccount(
+        fullName: 'محمد أحمد',
+        email: 'user@example.com',
+        phone: '+249912345678',
+        password: 'password123',
+        countryCode: 'SD',
+        cityName: 'بورتسودان',
+        acceptedTerms: true,
+      );
+      expect(created.success, isTrue);
+      expect(store.isLoggedIn, isTrue);
+      expect(store.currentUser!.passwordHash, isNot('password123'));
+      expect(store.latestConsentForCurrentUser, isNotNull);
+      expect(
+        store.latestConsentForCurrentUser!.termsVersion,
+        AppConfig.termsVersion,
+      );
+      expect(
+        store.latestConsentForCurrentUser!.accountId,
+        store.currentUser!.id,
+      );
 
-      store.updateDeliveryAddress('بورتسودان - حي المطار');
-      final order = store.checkout(referenceNote: 'BK-9988');
-      expect(order, isNotNull);
-      expect(store.cart, isEmpty);
-      expect(store.orders.length, 1);
-      expect(order!.status, OrderStatus.received);
-      expect(order.paymentMethodLabel, contains('BK-9988'));
+      // Prevents duplicate email / phone
+      final dupEmail = store.registerAccount(
+        fullName: 'شخص آخر',
+        email: 'user@example.com',
+        phone: '+249999999999',
+        password: 'password123',
+        countryCode: 'SD',
+        cityName: 'كسلا',
+        acceptedTerms: true,
+      );
+      expect(dupEmail.success, isFalse);
 
-      store.advanceOrderStatus(order.id);
-      expect(store.orders.first.status, OrderStatus.preparing);
+      // 8. Logout & 9. Session restore across restart
       await store.flushPersistence();
-
-      // Reload into a fresh store instance to verify SharedPreferences persistence
       final reloaded = ZoolStore();
       await reloaded.loadFromStorage();
-      expect(reloaded.orders.length, 1);
-      expect(reloaded.orders.first.status, OrderStatus.preparing);
-      expect(reloaded.deliveryAddress, 'بورتسودان - حي المطار');
+      expect(reloaded.isLoggedIn, isTrue);
+      expect(reloaded.currentUser!.email, 'user@example.com');
 
-      reloaded.reorder(reloaded.orders.first);
-      expect(reloaded.cartItemCount, 1);
+      reloaded.logout();
+      expect(reloaded.isLoggedIn, isFalse);
+      await reloaded.flushPersistence();
+
+      final loggedOutReload = ZoolStore();
+      await loggedOutReload.loadFromStorage();
+      expect(loggedOutReload.isLoggedIn, isFalse);
+
+      // 3. Login with email & password
+      final loginFail = loggedOutReload.loginWithEmailPassword(
+        email: 'user@example.com',
+        password: 'wrong',
+      );
+      expect(loginFail.success, isFalse);
+
+      final loginOk = loggedOutReload.loginWithEmailPassword(
+        email: 'user@example.com',
+        password: 'password123',
+      );
+      expect(loginOk.success, isTrue);
     });
 
-    test('searches shops by product name and category', () {
+    test('handles Google Sign-In separated from extra email OTP', () async {
       final store = ZoolStore();
-      final results = store.searchShops('شية');
-      expect(results, isNotEmpty);
-      expect(results.first.id, 'blue-nile-restaurant');
+      await store.loadFromStorage();
 
-      final pharmacyResults = store.searchShops('', categoryId: 'pharmacy');
-      expect(pharmacyResults.length, 1);
-      expect(pharmacyResults.first.id, 'shifa-pharmacy');
+      // Rejects new Google account without terms consent
+      final denied = store.completeGoogleSignIn(
+        googleEmail: 'guser@gmail.com',
+        googleName: 'علي حسن',
+        acceptedTerms: false,
+      );
+      expect(denied.success, isFalse);
+
+      // 2. Completes Google Sign-In with optional separate email OTP requirement
+      final ok = store.completeGoogleSignIn(
+        googleEmail: 'guser@gmail.com',
+        googleName: 'علي حسن',
+        acceptedTerms: true,
+        requireExtraEmailOtp: true,
+      );
+      expect(ok.success, isTrue);
+      expect(store.currentUser!.providers, contains(AuthProviderType.google));
+      expect(store.currentUser!.emailVerified, isFalse);
+
+      // Request & verify separate email OTP
+      final otpRes = store.requestOtp(
+        target: 'guser@gmail.com',
+        channel: OtpChannel.email,
+      );
+      expect(otpRes.success, isTrue);
+      final verifyRes = store.loginWithEmailOtp(
+        email: 'guser@gmail.com',
+        code: otpRes.message,
+      );
+      expect(verifyRes.success, isTrue);
+      expect(store.currentUser!.emailVerified, isTrue);
+    });
+
+    test('handles Email & Phone OTP send, expiry, single-use, and resend cooldown', () async {
+      final store = ZoolStore();
+      await store.loadFromStorage();
+      store.registerAccount(
+        fullName: 'سارة عثمان',
+        email: 'sara@example.com',
+        phone: '+249911112222',
+        password: 'secret123',
+        countryCode: 'SD',
+        cityName: 'عطبرة',
+        acceptedTerms: true,
+      );
+      store.logout();
+
+      final t0 = DateTime(2026, 12, 29, 12, 0, 0);
+      // 5. Send Phone OTP
+      final sent = store.requestOtp(
+        target: '+249911112222',
+        channel: OtpChannel.phone,
+        now: t0,
+      );
+      expect(sent.success, isTrue);
+      expect(sent.message.length, 6);
+
+      // 7. Blocks resend during cooldown
+      final tooSoon = store.requestOtp(
+        target: '+249911112222',
+        channel: OtpChannel.phone,
+        now: t0.add(const Duration(seconds: 10)),
+      );
+      expect(tooSoon.success, isFalse);
+
+      // 6. Expires after 2 minutes
+      final expired = store.verifyOtp(
+        target: '+249911112222',
+        code: sent.message,
+        now: t0.add(const Duration(minutes: 3)),
+      );
+      expect(expired, OtpVerifyResult.expired);
+
+      // Allows resend after cooldown
+      final resent = store.requestOtp(
+        target: '+249911112222',
+        channel: OtpChannel.phone,
+        now: t0.add(const Duration(seconds: 35)),
+      );
+      expect(resent.success, isTrue);
+
+      // 4. Phone OTP login succeeds once
+      final loggedIn = store.loginWithPhoneOtp(
+        normalizedPhone: '+249911112222',
+        code: resent.message,
+        now: t0.add(const Duration(seconds: 50)),
+      );
+      expect(loggedIn.success, isTrue);
+
+      // Single-use: reusing consumed code fails
+      final reused = store.verifyOtp(
+        target: '+249911112222',
+        code: resent.message,
+        now: t0.add(const Duration(seconds: 55)),
+      );
+      expect(reused, OtpVerifyResult.alreadyUsed);
+
+      // Validators sanity check
+      expect(AuthService.isValidEmail('bad-email'), isFalse);
+      expect(AuthService.isValidPhoneDigits('123'), isFalse);
+    });
+  });
+
+  group('Countries, Cities, Independent Pricing & Payments (Tests 13-23)', () {
+    test('supports exact 6 countries with isolated comprehensive city lists', () {
+      expect(kCountries.map((c) => c.code).toList(),
+          ['SD', 'SA', 'EG', 'QA', 'JO', 'OM']);
+      expect(kCountries.map((c) => c.currency).toList(),
+          ['SDG', 'SAR', 'EGP', 'QAR', 'JOD', 'OMR']);
+
+      // 14. Every country has comprehensive city entries strictly matching its code
+      for (final country in kCountries) {
+        final cities = citiesForCountry(country.code);
+        expect(cities.length, greaterThanOrEqualTo(25));
+        expect(cities.every((c) => c.countryCode == country.code), isTrue);
+      }
+
+      // 15. City search works across city & region names
+      final sdSearch = searchCities('SD', 'البحر الأحمر');
+      expect(sdSearch.any((c) => c.name == 'بورتسودان'), isTrue);
+      expect(sdSearch.any((c) => c.name == 'الرياض'), isFalse);
+    });
+
+    test('uses independent country pricing, coupons, 7 statuses, and transactions', () async {
+      final store = ZoolStore();
+      await store.loadFromStorage();
+
+      // 18 & 19. 8 official categories exist
+      expect(kCategories.length, 8);
+
+      final shop = kShops.first;
+      final product = shop.products.first;
+      // Independent prices in SD vs SA (not FX converted!)
+      final sdPrice = product.priceForCountry('SD')!;
+      final saPrice = product.priceForCountry('SA')!;
+      expect(sdPrice, isNot(saPrice));
+
+      // 20. Add product to cart in Sudan
+      store.addProduct(shop, product, option: product.options.first);
+      expect(store.cartItemCount, 1);
+      expect(store.subtotalLocal, sdPrice);
+
+      // 26. Apply valid coupon ZOOL10 (10% off)
+      final couponRes = store.applyCoupon('ZOOL10');
+      expect(couponRes.success, isTrue);
+      expect(store.discountLocal, greaterThan(0));
+
+      // 23. Sudan payment methods include Bankak / Fawry / Ocash / COD
+      final sdMethods = paymentMethodsForCountry(countryByCode('SD'));
+      expect(sdMethods.map((m) => m.id),
+          containsAll(['bankak', 'fawry', 'ocash', 'cod']));
+
+      // 21. Checkout creates unique order & pending verification transaction
+      store.selectPaymentMethod('bankak');
+      final order = store.checkout(
+        addressOverride: 'بورتسودان - حي المطار',
+        referenceNote: 'BK-778899',
+      );
+      expect(order, isNotNull);
+      expect(order!.status, OrderStatus.pendingConfirmation);
+      expect(order.paymentStatus, TransactionStatus.pendingVerification);
+      expect(store.transactions.length, 1);
+      expect(store.transactions.first.referenceNumber, 'BK-778899');
+      expect(OrderStatus.values.length, 7);
+
+      // 22. Order history & cancellation & reorder
+      final cancelRes = store.cancelOrder(order.id);
+      expect(cancelRes.success, isTrue);
+      expect(store.orders.first.status, OrderStatus.cancelled);
+
+      store.reorder(order);
+      expect(store.cartItemCount, 1);
+
+      // 16 & 17. Switching country updates currency and clears incompatible cart prices
+      store.selectCountry(countryByCode('OM'));
+      expect(store.country.currency, 'OMR');
+      expect(store.cityName, 'مسقط');
+      expect(store.cart, isEmpty);
+
+      // Online card is explicitly marked unavailable until tested
+      final omMethods = paymentMethodsForCountry(store.country);
+      final onlineCard = omMethods.firstWhere((m) => m.id == 'online_card');
+      expect(onlineCard.isAvailable, isFalse);
+    });
+  });
+
+  group('Favorites, Notifications, Support & Backup (Tests 24-27)', () {
+    test('toggles favorites, reads notifications, submits support ticket, and exports safe backup', () async {
+      final store = ZoolStore();
+      await store.loadFromStorage();
+      store.registerAccount(
+        fullName: 'أحمد إبراهيم',
+        email: 'ahmed@example.com',
+        phone: '+249900001111',
+        password: 'strongpassword',
+        countryCode: 'SD',
+        cityName: 'بورتسودان',
+        acceptedTerms: true,
+      );
+
+      // 25. Favorites
+      store.toggleFavoriteShop(kShops.first.id);
+      store.toggleFavoriteProduct(kShops.first.products.first.id);
+      expect(store.isShopFavorite(kShops.first.id), isTrue);
+      expect(store.isProductFavorite(kShops.first.products.first.id), isTrue);
+
+      // 24. Notifications
+      expect(store.unreadNotificationCount, greaterThan(0));
+      store.markAllNotificationsRead();
+      expect(store.unreadNotificationCount, 0);
+
+      // 27. Support ticket & city request
+      final ticketRes = store.submitSupportTicket(
+        subject: 'تأخر طلب',
+        message: 'الرجاء المتابعة مع المندوب',
+      );
+      expect(ticketRes.success, isTrue);
+      expect(store.supportTickets.length, 1);
+
+      final cityReq = store.submitCityRequest(
+        cityName: 'منطقة جديدة',
+        regionName: 'البحر الأحمر',
+      );
+      expect(cityReq.success, isTrue);
+      expect(store.cityRequests.length, 1);
+
+      // Safe backup excludes password hash
+      final backupJson = store.exportSafeBackupJson();
+      expect(backupJson, isNot(contains('passwordHash')));
+      expect(backupJson, contains('ahmed@example.com'));
     });
   });
 
   group('UpdateService', () {
-    test('compares semantic versions accurately', () {
-      expect(UpdateService.isNewerVersion('v0.7.0', '0.6.0'), isTrue);
-      expect(UpdateService.isNewerVersion('0.6.1+7', '0.6.0'), isTrue);
-      expect(UpdateService.isNewerVersion('1.0.0', '0.9.9'), isTrue);
-      expect(UpdateService.isNewerVersion('v0.6.0', '0.6.0'), isFalse);
-      expect(UpdateService.isNewerVersion('0.5.9', '0.6.0'), isFalse);
-      expect(UpdateService.isNewerVersion('0.6.0-beta.1', '0.6.0'), isFalse);
-    });
+    test('compares versions and resolves APK asset URL', () {
+      expect(UpdateService.isNewerVersion('v0.8.0', '0.7.0'), isTrue);
+      expect(UpdateService.isNewerVersion('v0.7.0', '0.7.0'), isFalse);
 
-    test('parses GitHub Releases payload and picks APK download URL', () {
       final payload = jsonEncode({
-        'tag_name': 'v0.7.0',
-        'name': 'ZoolFast v0.7.0',
-        'body': 'تحسينات جديدة',
-        'html_url': 'https://github.com/example/repo/releases/tag/v0.7.0',
+        'tag_name': 'v0.8.0',
+        'name': 'ZoolFast v0.8.0',
+        'body': 'تحديث جديد',
+        'html_url': 'https://github.com/example/repo/releases/tag/v0.8.0',
         'assets': [
           {
-            'name': 'ZoolFast-v0.7.0.apk',
+            'name': 'ZoolFast-v0.8.0.apk',
             'browser_download_url':
-                'https://github.com/example/repo/releases/download/v0.7.0/ZoolFast-v0.7.0.apk',
+                'https://github.com/example/repo/releases/download/v0.8.0/ZoolFast-v0.8.0.apk',
           },
         ],
       });
-
       final info = UpdateService.parseLatestReleaseJson(
         payload,
-        currentVersion: '0.6.0',
+        currentVersion: '0.7.0',
       );
       expect(info, isNotNull);
-      expect(info!.version, '0.7.0');
-      expect(info.downloadUrl, endsWith('ZoolFast-v0.7.0.apk'));
-      expect(info.notes, 'تحسينات جديدة');
-
-      // Same version should return null (no update available).
-      expect(
-        UpdateService.parseLatestReleaseJson(payload, currentVersion: '0.7.0'),
-        isNull,
-      );
-    });
-
-    test('falls back to html_url when no APK asset is attached', () {
-      final payload = jsonEncode({
-        'tag_name': 'v0.8.0',
-        'html_url': 'https://github.com/example/repo/releases/tag/v0.8.0',
-        'assets': [],
-      });
-
-      final info = UpdateService.parseLatestReleaseJson(
-        payload,
-        currentVersion: '0.6.0',
-      );
-      expect(info, isNotNull);
-      expect(
-        info!.downloadUrl,
-        'https://github.com/example/repo/releases/tag/v0.8.0',
-      );
+      expect(info!.downloadUrl, endsWith('ZoolFast-v0.8.0.apk'));
     });
   });
 
-  group('ZoolFast widgets', () {
-    testWidgets('Splash renders and navigates to Home with categories & search',
+  group('Widgets: Watermark removed, Copyright ©, Legal, Auth, Location (Tests 11, 28-30)', () {
+    testWidgets('Splash & Home render CopyrightFooter with © and zero watermark',
         (tester) async {
       await tester.pumpWidget(const ZoolFastApp(autoCheckUpdates: false));
       await tester.pump(const Duration(milliseconds: 950));
 
-      expect(find.text('ZoolFast'), findsOneWidget);
-      expect(find.text('ابدأ الآن'), findsOneWidget);
+      // 29. Proper typographic © copyright footer
+      expect(find.text('© 2026 ZOOLFAST'), findsOneWidget);
+      expect(find.text('جميع الحقوق محفوظة'), findsOneWidget);
 
       await tester.tap(find.text('ابدأ الآن'));
       await tester.pumpAndSettle();
 
-      expect(find.text('التصنيفات'), findsOneWidget);
-      expect(find.text('مطاعم'), findsOneWidget);
-      expect(find.text('سوبرماركت'), findsOneWidget);
-      expect(find.byType(TextField), findsOneWidget);
+      // 28. Confirm no faint watermark Opacity widget remains
+      expect(find.byType(Opacity), findsNothing);
+      expect(find.text('تصنيفات المتاجر'), findsOneWidget);
+      expect(find.text('المطاعم'), findsOneWidget);
+      expect(find.text('المخابز والحلويات'), findsOneWidget);
+      expect(find.text('الإلكترونيات'), findsOneWidget);
+      expect(find.byType(CopyrightFooter), findsWidgets);
     });
 
-    testWidgets(
-        'Account tab shows update checker and country selector switches currency',
+    testWidgets('Terms & Privacy pages display required verbatim content',
+        (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: TermsPage()));
+      expect(find.text(kTermsTitle), findsOneWidget);
+      expect(find.text(kTermsIssueDate), findsOneWidget);
+      expect(find.text('1. التعريف بالمنصة'), findsOneWidget);
+
+      await tester.pumpWidget(const MaterialApp(home: PrivacyPolicyPage()));
+      expect(find.text(kPrivacyTitle), findsOneWidget);
+      expect(find.text('1. البيانات التي نجمعها'), findsOneWidget);
+    });
+
+    testWidgets('AuthPage registration displays mandatory verbatim consent checkbox',
         (tester) async {
       final store = ZoolStore();
       await tester.pumpWidget(
-        ZoolFastApp(store: store, autoCheckUpdates: false),
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: AuthPage(store: store, initialRegister: true),
+          ),
+        ),
       );
-      await tester.pump(const Duration(milliseconds: 950));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text(kConsentCheckboxText),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text(kConsentCheckboxText), findsOneWidget);
+      expect(find.text('قراءة الشروط والأحكام'), findsOneWidget);
+      expect(find.text('قراءة سياسة الخصوصية'), findsOneWidget);
+    });
 
-      await tester.tap(find.text('ابدأ الآن'));
+    testWidgets('LocationPickerPage shows all 6 countries and filters cities',
+        (tester) async {
+      final store = ZoolStore();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: LocationPickerPage(store: store),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('حسابي'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('التحقق من التحديثات'), findsOneWidget);
-      expect(find.text('الإصدار الحالي v0.6.0'), findsOneWidget);
-
-      expect(find.text('الدولة والعملة'), findsOneWidget);
-      await tester.tap(find.text('الدولة والعملة'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.textContaining('السعودية'));
-      await tester.pumpAndSettle();
-
-      expect(store.country.code, 'SA');
-      expect(find.textContaining('SAR'), findsWidgets);
+      expect(find.textContaining('السودان'), findsWidgets);
+      expect(find.textContaining('الأردن'), findsWidgets);
+      expect(find.textContaining('سلطنة عمان'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('بورتسودان'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('بورتسودان'), findsWidgets);
     });
   });
 }

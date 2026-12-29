@@ -29,27 +29,51 @@ class BrandLogo extends StatelessWidget {
   }
 }
 
-/// Renders a subtle non-interactive watermark in the bottom-end corner.
-class Watermarked extends StatelessWidget {
-  const Watermarked({super.key, required this.child});
-  final Widget child;
+/// Official copyright footer displayed at the bottom of ZOOLFAST screens.
+/// Decorative faint watermark overlays have been completely removed in v0.7.0.
+class CopyrightFooter extends StatelessWidget {
+  const CopyrightFooter({
+    super.key,
+    this.dark = false,
+    this.padding = const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+  });
+
+  final bool dark;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        child,
-        const PositionedDirectional(
-          end: 14,
-          bottom: 14,
-          child: IgnorePointer(
-            child: Opacity(
-              opacity: 0.08,
-              child: BrandLogo(size: 68),
+    final primaryColor = dark ? AppColors.yellow : AppColors.charcoal;
+    final secondaryColor = dark ? Colors.white70 : AppColors.muted;
+
+    return Padding(
+      padding: padding,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '© 2026 ZOOLFAST',
+              textDirection: TextDirection.ltr,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: primaryColor,
+                letterSpacing: 0.4,
+              ),
             ),
-          ),
+            const SizedBox(height: 2),
+            Text(
+              'جميع الحقوق محفوظة',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: secondaryColor,
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -97,7 +121,7 @@ class SafeNetworkImage extends StatelessWidget {
         width: width,
         color: AppColors.yellow,
         alignment: Alignment.center,
-        child: BrandLogo(size: height * 0.55, rounded: false),
+        child: BrandLogo(size: height * 0.52, rounded: false),
       ),
     );
     if (borderRadius == null) return img;
@@ -199,7 +223,7 @@ class SectionHeader extends StatelessWidget {
           child: Text(
             title,
             style: const TextStyle(
-              fontSize: 19,
+              fontSize: 18,
               fontWeight: FontWeight.w900,
               color: AppColors.black,
             ),
